@@ -163,6 +163,8 @@ for epoch in range(epochs):
     torch.cuda.empty_cache()
 
 
+import os
+
 # Load test CSV
 test_df = pd.read_csv("/content/Hazards_UNLABELLED_TEST.csv")
 test_df['text_combined'] = test_df['title'].fillna('') + ' ' + test_df['text'].fillna('')
@@ -171,8 +173,14 @@ test_df['text_combined'] = test_df['title'].fillna('') + ' ' + test_df['text'].f
 test_dataset = HazardDataset(test_df['text_combined'].tolist(), [0]*len(test_df), [0]*len(test_df), tokenizer)
 test_loader = DataLoader(test_dataset, batch_size=8)
 
-# Load the best model
-model.load_state_dict(torch.load("distilbert_epoch3_f1h0.7017_f1p0.6229.pt"))
+# Find the latest saved model file
+model_files = [f for f in os.listdir() if f.endswith(".pt")]
+assert model_files, "No model checkpoint (.pt file) found in the current directory!"
+
+model_files.sort(key=lambda x: int(x.split("_")[1].replace("epoch", "")))
+best_model_file = model_files[-1]
+print(f"Loading model: {best_model_file}")
+model.load_state_dict(torch.load(best_model_file))
 model.eval()
 
 hazard_preds, product_preds = [], []
@@ -185,7 +193,6 @@ with torch.no_grad():
         hazard_preds.extend(h_logits.argmax(dim=1).cpu().numpy())
         product_preds.extend(p_logits.argmax(dim=1).cpu().numpy())
 
-# Decode predictions
 test_df['hazard'] = hazard_encoder.inverse_transform(hazard_preds)
 test_df['product'] = product_encoder.inverse_transform(product_preds)
 
